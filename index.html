@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PEA Distribution Interruption Analytics Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.3.2/papaparse.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700&display=swap');
+        body { font-family: 'Sarabun', sans-serif; background-color: #f8fafc; }
+    </style>
+</head>
+<body class="text-slate-800">
+
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-50 shadow-sm">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <div class="flex items-center space-x-3">
+                <div class="bg-purple-700 text-white p-2 rounded-lg shadow-md shadow-purple-200">
+                    <i class="fa-solid fa-bolt text-xl w-6 h-6 flex items-center justify-center"></i>
+                </div>
+                <div>
+                    <h1 class="text-lg font-bold text-slate-900 leading-tight">PEA Interruption Analytics</h1>
+                    <p class="text-xs text-slate-500 font-medium">ระบบวิเคราะห์ข้อมูลไฟฟ้าขัดข้อง ระบบจำหน่าย</p>
+                </div>
+            </div>
+            <div class="flex items-center space-x-4">
+                <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-purple-50 text-purple-700 border border-purple-200">
+                    <span class="w-2 h-2 mr-1.5 bg-purple-500 rounded-full animate-pulse"></span>
+                    วิศวกรระบบจำหน่าย
+                </span>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        
+        <div id="uploadZone" class="mb-8 bg-white border-2 border-dashed border-slate-300 rounded-xl p-8 text-center hover:border-purple-500 transition-colors duration-200 cursor-pointer shadow-sm">
+            <input type="file" id="csvFileInput" accept=".csv" class="hidden">
+            <i class="fa-solid fa-cloud-arrow-up text-4xl text-slate-400 mb-3"></i>
+            <h3 class="text-base font-semibold text-slate-700 mb-1">เริ่มใช้งานโดยการอัปโหลดไฟล์รายงานไฟฟ้าขัดข้อง</h3>
+            <p class="text-xs text-slate-500 mb-4">รองรับไฟล์รูปแบบ .csv ที่ผ่านการส่งออกจากระบบสถิติของ กฟภ.</p>
+            <button onclick="document.getElementById('csvFileInput').click()" class="px-4 py-2 bg-purple-700 hover:bg-purple-800 text-white text-sm font-medium rounded-lg shadow transition-colors">
+                เลือกไฟล์จากคอมพิวเตอร์
+            </button>
+        </div>
+
+        <div id="dashboardContent" class="hidden space-y-8">
+            
+            <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
+                <div class="flex items-center space-x-2 mb-4">
+                    <i class="fa-solid fa-sliders text-slate-500"></i>
+                    <h2 class="text-base font-bold text-slate-900">ตัวเลือกคัดกรองข้อมูล (Filters)</h2>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">กฟฟ. ที่รับผิดชอบ</label>
+                        <select id="filterPEA" class="w-full bg-slate-50 border border-slate-200 text-slate-700 rounded-lg py-2 px-3 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500"></select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">ฟีดเดอร์ (Feeder)</label>
+                        <select id="filterFeeder" class="w-full bg-slate-50 border border-slate-200 text-slate-700 rounded-lg py-2 px-3 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500"></select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">สภาพอากาศ</label>
+                        <select id="filterWeather" class="w-full bg-slate-50 border border-slate-200 text-slate-700 rounded-lg py-2 px-3 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500"></select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">สาเหตุย่อย</label>
+                        <select id="filterCause" class="w-full bg-slate-50 border border-slate-200 text-slate-700 rounded-lg py-2 px-3 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500"></select>
+                    </div>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+                <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm flex items-center justify-between">
+                    <div>
+                        <p class="text-xs font-semibold text-slate-400 uppercase tracking-wider">จำนวนครั้งไฟดับรวม</p>
+                        <h3 id="kpiTotalEvents" class="text-2xl font-bold text-slate-900 mt-1">0</h3>
+                        <p class="text-xs text-slate-500 mt-1">เหตุการณ์ทั้งหมดในระบบจำหน่าย</p>
+                    </div>
+                    <div class="p-3 bg-indigo-50 text-indigo-600 rounded-xl"><i class="fa-solid fa-triangle-exclamation text-xl"></i></div>
+                </div>
+
+                <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm flex items-center justify-between">
+                    <div>
+                        <p class="text-xs font-semibold text-slate-400 uppercase tracking-wider">เวลารวมไฟดับ</p>
+                        <h3 id="kpiTotalDuration" class="text-2xl font-bold text-slate-900 mt-1">0</h3>
+                        <p class="text-xs text-slate-500 mt-1">นาที (สะสมรวมทุกเหตุการณ์)</p>
+                    </div>
+                    <div class="p-3 bg-amber-50 text-amber-600 rounded-xl"><i class="fa-solid fa-clock text-xl"></i></div>
+                </div>
+
+                <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm flex items-center justify-between">
+                    <div>
+                        <p class="text-xs font-semibold text-slate-400 uppercase tracking-wider">ผู้ใช้ไฟได้รับผลกระทบ</p>
+                        <h3 id="kpiTotalCustomers" class="text-2xl font-bold text-slate-900 mt-1">0</h3>
+                        <p class="text-xs text-slate-500 mt-1">ราย (สะสมรวมในช่วงเวลา)</p>
+                    </div>
+                    <div class="p-3 bg-rose-50 text-rose-600 rounded-xl"><i class="fa-solid fa-users text-xl"></i></div>
+                </div>
+
+                <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm flex items-center justify-between">
+                    <div>
+                        <p class="text-xs font-semibold text-slate-400 uppercase tracking-wider">ระยะเวลาเฉลี่ยคืนไฟ</p>
+                        <h3 id="kpiAvgDuration" class="text-2xl font-bold text-slate-900 mt-1">0</h3>
+                        <p class="text-xs text-slate-500 mt-1">นาที ต่อหนึ่งเหตุการณ์</p>
+                    </div>
+                    <div class="p-3 bg-emerald-50 text-emerald-600 rounded-xl"><i class="fa-solid fa-bolt-lightning text-xl"></i></div>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
+                    <h3 class="text-sm font-bold text-slate-900 mb-4 flex items-center"><i class="fa-solid fa-chart-bar text-purple-600 mr-2"></i> สถิติสาเหตุที่เกิดไฟดับมากที่สุด</h3>
+                    <div class="relative h-64"><canvas id="chartCauses"></canvas></div>
+                </div>
+
+                <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
+                    <h3 class="text-sm font-bold text-slate-900 mb-4 flex items-center"><i class="fa-solid fa-chart-pie text-purple-600 mr-2"></i> สัดส่วนเหตุการณ์ตามหน่วยงาน กฟฟ.</h3>
+                    <div class="relative h-64"><canvas id="chartOffices"></canvas></div>
+                </div>
+
+                <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm lg:col-span-2">
+                    <h3 class="text-sm font-bold text-slate-900 mb-4 flex items-center"><i class="fa-solid fa-chart-line text-purple-600 mr-2"></i> แนวโน้มสถิติไฟฟ้าขัดข้องรายเดือน</h3>
+                    <div class="relative h-64"><canvas id="chartTrend"></canvas></div>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+                <div class="p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50">
+                    <h3 class="text-sm font-bold text-slate-900 flex items-center"><i class="fa-solid fa-list text-slate-500 mr-2"></i> ตารางแจกแจงรายการไฟฟ้าขัดข้องแบบละเอียด</h3>
+                    <span id="tableCount" class="text-xs bg-slate-200 text-slate-700 px-2.5 py-1 rounded-md font-medium">0 รายการ</span>
+                </div>
+                <div class="overflow-x-auto max-h-[400px]">
+                    <table class="w-full text-left border-collapse text-xs">
+                        <thead>
+                            <tr class="bg-slate-100 text-slate-600 uppercase tracking-wider font-semibold border-b border-slate-200 sticky top-0">
+                                <th class="p-3">ว/ด/ป เกิดเหตุ</th>
+                                <th class="p-3">ฟีดเดอร์</th>
+                                <th class="p-3">กฟฟ. รับผิดชอบ</th>
+                                <th class="p-3">สาเหตุย่อย</th>
+                                <th class="p-3 text-right">เวลาดับ (นาที)</th>
+                                <th class="p-3 text-right">ผู้ใช้ไฟกระทบ (ราย)</th>
+                            </tr>
+                        </thead>
+                        <tbody id="dataTableBody" class="divide-y divide-slate-100 text-slate-700">
+                            </tbody>
+                    </table>
+                </div>
+            </div>
+
+        </div>
+    </main>
+
+    <script>
+        let rawData = [];
+        let filteredData = [];
+        let charts = {};
+
+        // Mapping index properties for clarity
+        const COL_DATE = "วันที่/เวลาไฟดับ";
+        const COL_DURATION = "รวมเวลาไฟดับขั้นสุดท้าย (นาที)";
+        const COL_FEEDER = "ฟีดเดอร์";
+        const COL_CAUSE = "สาเหตุย่อย";
+        const COL_PEA = "กฟฟ.รับผิดชอบ";
+        const COL_WEATHER = "สภาพอากาศ";
+        const COL_CUSTOMERS = "ผชฟ. ถูกกระทบ (ราย)";
+
+        // Handle File Selection
+        document.getElementById('csvFileInput').addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            Papa.parse(file, {
+                header: true,
+                skipEmptyLines: true,
+                beforeFirstChunk: function(chunk) {
+                    // จัดการตัดบรรทัดหัวรายงานของ กฟภ. ด้านบนออกเพื่อให้เจอกล่อง Header ที่แท้จริง
+                    const lines = chunk.split('\n');
+                    let targetIndex = -1;
+                    for(let i=0; i<lines.length; i++) {
+                        if(lines[i].includes("หมายเลขเหตุการณ์") || lines[i].includes("รวมเวลาไฟดับขั้นสุดท้าย")) {
+                            targetIndex = i;
+                            break;
+                        }
+                    }
+                    if(targetIndex !== -1) {
+                        return lines.slice(targetIndex).join('\n');
+                    }
+                    return chunk;
+                },
+                complete: function(results) {
+                    rawData = results.data;
+                    document.getElementById('uploadZone').classList.add('hidden');
+                    document.getElementById('dashboardContent').classList.remove('hidden');
+                    
+                    // Initialize components
+                    populateFilters();
+                    applyFiltersAndRender();
+                }
+            });
+        });
+
+        // Dropdown setup
+        function populateFilters() {
+            const getUniqueValues = (colName) => ['ทั้งหมด', ...new Set(rawData.map(item => item[colName]).filter(Boolean))];
+
+            setupSelect('filterPEA', getUniqueValues(COL_PEA));
+            setupSelect('filterFeeder', getUniqueValues(COL_FEEDER));
+            setupSelect('filterWeather', getUniqueValues(COL_WEATHER));
+            setupSelect('filterCause', getUniqueValues(COL_CAUSE));
+
+            // Attach event listeners to all dropdowns
+            ['filterPEA', 'filterFeeder', 'filterWeather', 'filterCause'].forEach(id => {
+                document.getElementById(id).addEventListener('change', applyFiltersAndRender);
+            });
+        }
+
+        function setupSelect(id, items) {
+            const el = document.getElementById(id);
+            el.innerHTML = '';
+            items.forEach(item => {
+                const opt = document.createElement('option');
+                opt.value = item;
+                opt.textContent = item;
+                el.appendChild(opt);
+            });
+        }
+
+        // Processing Logic
+        function applyFiltersAndRender() {
+            const peaVal = document.getElementById('filterPEA').value;
+            const feederVal = document.getElementById('filterFeeder').value;
+            const weatherVal = document.getElementById('filterWeather').value;
+            const causeVal = document.getElementById('filterCause').value;
+
+            filteredData = rawData.filter(item => {
+                return (peaVal === 'ทั้งหมด' || item[COL_PEA] === peaVal) &&
+                       (feederVal === 'ทั้งหมด' || item[COL_FEEDER] === feederVal) &&
+                       (weatherVal === 'ทั้งหมด' || item[COL_WEATHER] === weatherVal) &&
+                       (causeVal === 'ทั้งหมด' || item[COL_CAUSE] === causeVal);
+            });
+
+            renderKPIs();
+            renderCharts();
+            renderTable();
+        }
+
+        function renderKPIs() {
+            const totalEvents = filteredData.length;
+            let totalDuration = 0;
+            let totalCustomers = 0;
+
+            filteredData.forEach(item => {
+                totalDuration += parseFloat(item[COL_DURATION]) || 0;
+                totalCustomers += parseInt(item[COL_CUSTOMERS]) || 0;
+            });
+
+            const avgDuration = totalEvents > 0 ? (totalDuration / totalEvents).toFixed(1) : 0;
+
+            document.getElementById('kpiTotalEvents').textContent = totalEvents.toLocaleString();
+            document.getElementById('kpiTotalDuration').textContent = Math.round(totalDuration).toLocaleString();
+            document.getElementById('kpiTotalCustomers').textContent = totalCustomers.toLocaleString();
+            document.getElementById('kpiAvgDuration').textContent = avgDuration;
+        }
+
+        function renderCharts() {
+            // Helper to get frequency distributions
+            const getCounts = (colName) => {
+                const counts = {};
+                filteredData.forEach(item => {
+                    const val = item[colName] || 'ไม่ระบุ';
+                    counts[val] = (counts[val] || 0) + 1;
+                });
+                return Object.entries(counts).sort((a,b) => b[1] - a[1]);
+            };
+
+            // 1. Chart Causes
+            const causeData = getCounts(COL_CAUSE).slice(0, 7); // Top 7
+            updateChart('chartCauses', 'bar', {
+                labels: causeData.map(d => d[0]),
+                datasets: [{
+                    label: 'จำนวนครั้ง (ครั้ง)',
+                    data: causeData.map(d => d[1]),
+                    backgroundColor: '#8b5cf6',
+                    borderRadius: 6
+                }]
+            }, { indexAxis: 'y', plugins: { legend: { display: false } } });
+
+            // 2. Chart Offices
+            const officeData = getCounts(COL_PEA).slice(0, 5); // Top 5
+            updateChart('chartOffices', 'doughnut', {
+                labels: officeData.map(d => d[0]),
+                datasets: [{
+                    data: officeData.map(d => d[1]),
+                    backgroundColor: ['#c084fc', '#a78bfa', '#818cf8', '#60a5fa', '#34d399']
+                }]
+            });
+
+            // 3. Chart Trend (Monthly)
+            const monthlyCounts = {};
+            filteredData.forEach(item => {
+                if (item[COL_DATE]) {
+                    const parts = item[COL_DATE].split('-');
+                    if (parts.length >= 2) {
+                        const monthLabel = parts[1] + '/' + parts[0]; // MM/YYYY
+                        monthlyCounts[monthLabel] = (monthlyCounts[monthLabel] || 0) + 1;
+                    }
+                }
+            });
+            const months = Object.keys(monthlyCounts).sort();
+            updateChart('chartTrend', 'line', {
+                labels: months,
+                datasets: [{
+                    label: 'จำนวนครั้งไฟดับแยกตามเดือน',
+                    data: months.map(m => monthlyCounts[m]),
+                    borderColor: '#6366f1',
+                    backgroundColor: 'rgba(99, 102, 241, 0.1)',
+                    fill: true,
+                    tension: 0.3
+                }]
+            });
+        }
+
+        function updateChart(id, type, data, options = {}) {
+            if (charts[id]) charts[id].destroy();
+            const ctx = document.getElementById(id).getContext('2d');
+            charts[id] = new Chart(ctx, {
+                type: type,
+                data: data,
+                options: Object.assign({ responsive: true, maintainAspectRatio: false }, options)
+            });
+        }
+
+        function renderTable() {
+            const tbody = document.getElementById('dataTableBody');
+            document.getElementById('tableCount').textContent = filteredData.length.toLocaleString() + ' รายการ';
+            tbody.innerHTML = '';
+
+            // Render top 50 items for speed/smooth UI performance
+            filteredData.slice(0, 50).forEach(item => {
+                const tr = document.createElement('tr');
+                tr.className = "hover:bg-slate-50 transition-colors duration-150";
+                tr.innerHTML = `
+                    <td class="p-3 font-medium text-slate-900">${item[COL_DATE] || '-'}</td>
+                    <td class="p-3 text-slate-600"><span class="bg-slate-100 text-slate-800 px-2 py-0.5 rounded font-mono">${item[COL_FEEDER] || '-'}</span></td>
+                    <td class="p-3 text-slate-600">${item[COL_PEA] || '-'}</td>
+                    <td class="p-3 text-slate-600">${item[COL_CAUSE] || '-'}</td>
+                    <td class="p-3 text-right font-semibold text-slate-900">${parseFloat(item[COL_DURATION]).toLocaleString() || 0}</td>
+                    <td class="p-3 text-right text-slate-600">${parseInt(item[COL_CUSTOMERS]).toLocaleString() || 0}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+    </script>
+</body>
+</html>
